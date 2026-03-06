@@ -1,222 +1,190 @@
 const ExifReader = require('exifreader');
 const sharp = require('sharp');
-const fs = require('fs');
-const fse = require('fs-extra');
-const fsp = fs.promises;
+const fsp = require('fs').promises;
 const path = require('path');
 const slugify = require('slugify');
 const handlebars = require('handlebars');
-const Promise = require('bluebird');
 
-const sketchSource = './content';
-// const sourceFolder = './content/sketches'; // todo: refactor
-// const assignmentFolder = './content/assignment'; // todo: refactor
-const sourceExtension = '.jpg';
-const targetExtension = '.webp';
-const buildFolder = './dist';
+const CONTENT_DIR = './content';
+const BUILD_DIR = './dist';
+const TEMPLATE_DIR = './templates';
+const SOURCE_EXT = '.jpg';
+const TARGET_EXT = '.webp';
+const IMAGE_QUALITY = 70;
+const MAIN_SIZE = 2000;
+const THUMB_SIZE = 800;
 
-const templateFolder = `./templates`;
-const startTemplateSource = fs.readFileSync(path.join(__dirname, `${templateFolder}/start.html`), 'utf8');
-const startTemplate = handlebars.compile(startTemplateSource);
-const endTemplateSource = fs.readFileSync(path.join(__dirname, `${templateFolder}/end.html`), 'utf8');
-const endTemplate = handlebars.compile(endTemplateSource);
+const slugifyOptions = { lower: true, strict: true };
 
-slugify.extend({ jpg: '' });
-
-const slugifyOptions = {
-  remove: /jpg/gm,
-  lower: true, // convert to lower case, defaults to `false`
-  strict: true, // strip special characters except replacement, defaults to `false`
-};
-
-async function getFileNames(directory) {
-  console.log(directory);
-  try {
-    const filenames = await fse.readdir(directory);
-    const targetFilenames = filenames.filter((file) => {
-      return path.extname(file).toLowerCase() === sourceExtension;
-    });
-    return targetFilenames;
-  } catch (err) {
-    console.error(err);
+// Concurrency-limited map (replaces Bluebird's Promise.map)
+async function pMap(items, fn, { concurrency = 10 } = {}) {
+  const results = [];
+  let i = 0;
+  async function next() {
+    const idx = i++;
+    if (idx >= items.length) return;
+    results[idx] = await fn(items[idx], idx);
+    await next();
   }
+  await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, () => next()));
+  return results;
 }
 
-async function getFileMeta({ filename, sourceFolder }) {
-  const imagePath = `${sourceFolder}/${filename}`;
+async function getCategories() {
+  const entries = await fsp.readdir(CONTENT_DIR, { withFileTypes: true });
+  return entries.filter((e) => e.isDirectory()).map((e) => e.name);
+}
+
+async function getImageFiles(directory) {
+  const files = await fsp.readdir(directory);
+  return files.filter((f) => path.extname(f).toLowerCase() === SOURCE_EXT);
+}
+
+async function extractMetadata(filename, sourceDir) {
+  const imagePath = path.join(sourceDir, filename);
   const tags = await ExifReader.load(imagePath, { includeUnknown: true, expanded: true });
-  // const slug = slugify(filename, slugifyOptions);
 
   const meta = {
-    // filename,
     sourceFilename: filename,
-    targetFilename: `${path.parse(filename).name}${targetExtension}`,
-    createdAt: tags.iptc['Date Created']?.description,
-    title: tags.iptc['Object Name']?.description,
-    caption: tags.iptc['Caption/Abstract']?.description,
-    // slug,
+    targetFilename: `${path.parse(filename).name}${TARGET_EXT}`,
+    createdAt: tags.iptc?.['Date Created']?.description || tags.xmp?.DateCreated?.description,
+    title: tags.iptc?.['Object Name']?.description || tags.xmp?.title?.description,
+    caption: tags.iptc?.['Caption/Abstract']?.description || tags.xmp?.description?.description,
   };
 
-  const slug = slugify(meta?.title || filename, slugifyOptions);
-  meta.slug = slug;
-
+  meta.slug = slugify(meta.title || filename, slugifyOptions);
   return meta;
 }
 
-async function generateSketchImages({ sourceFilename, targetFilename, sourceFolder, outputFolder }) {
+async function processImages(sourceFilename, targetFilename, sourceDir, outputDir) {
   console.log(`🖼 create images for: ${sourceFilename}`);
-  const imagePath = `${sourceFolder}/${sourceFilename}`;
-  const outputPathThumbs = `${outputFolder}/thumbs`;
-
-  try {
-    await fse.ensureDir(outputPathThumbs);
-  } catch (error) {
-    console.error('Error creating thumbs output path: ', error);
-  }
+  const pipeline = sharp(path.join(sourceDir, sourceFilename));
+  const resizeOpts = { fit: sharp.fit.inside, background: { r: 255, g: 255, b: 255, alpha: 1 } };
 
   await Promise.all([
-    // create image
-    sharp(imagePath)
-      .resize({ width: 2000, height: 2000, fit: sharp.fit.inside, background: { r: 255, g: 255, b: 255, alpha: 1 } })
-      .webp({ quality: 70 })
-      .toFile(`${outputFolder}/${targetFilename}`)
+    pipeline
+      .clone()
+      .resize({ width: MAIN_SIZE, height: MAIN_SIZE, ...resizeOpts })
+      .webp({ quality: IMAGE_QUALITY })
+      .toFile(path.join(outputDir, targetFilename))
       .then(() => console.log('...image done')),
-    // create thumbnail
-    sharp(imagePath)
-      .resize({ width: 800, height: 800, fit: sharp.fit.inside, background: { r: 255, g: 255, b: 255, alpha: 1 } })
-      .webp({ quality: 70 })
-      .toFile(`${outputPathThumbs}/${targetFilename}`)
+    pipeline
+      .clone()
+      .resize({ width: THUMB_SIZE, height: THUMB_SIZE, ...resizeOpts })
+      .webp({ quality: IMAGE_QUALITY })
+      .toFile(path.join(outputDir, 'thumbs', targetFilename))
       .then(() => console.log('...thumbnail done')),
   ]);
 }
 
-async function generateSketchIndex({ sketches, sourceFolder, outputFolder }) {
-  const inputFolder = `/templates/${sourceFolder}/index.html`;
-  const sketchesTemplateSource = fs.readFileSync(path.join(__dirname, inputFolder), 'utf8');
-  const template = handlebars.compile(sketchesTemplateSource);
+async function loadTemplates() {
+  const [startSrc, endSrc, homeSrc] = await Promise.all([
+    fsp.readFile(path.join(TEMPLATE_DIR, 'start.html'), 'utf8'),
+    fsp.readFile(path.join(TEMPLATE_DIR, 'end.html'), 'utf8'),
+    fsp.readFile(path.join(TEMPLATE_DIR, 'index.html'), 'utf8'),
+  ]);
 
-  // create index.html
-  try {
-    const html = template({
-      sketches,
-      startTemplate,
-      endTemplate,
-    });
+  const startTemplate = handlebars.compile(startSrc);
+  const endTemplate = handlebars.compile(endSrc);
+  const homeTemplate = handlebars.compile(homeSrc);
 
-    fs.mkdirSync(outputFolder, { recursive: true });
-    fs.writeFileSync(`${outputFolder}/index.html`, html);
-  } catch (error) {
-    console.warn('Issue with HTML/Template for Sketches index');
-    console.warn(error);
-  }
+  const categories = await getCategories();
+  const categoryTemplates = {};
+
+  await Promise.all(
+    categories.map(async (cat) => {
+      const [indexSrc, pageSrc] = await Promise.all([
+        fsp.readFile(path.join(TEMPLATE_DIR, cat, 'index.html'), 'utf8'),
+        fsp.readFile(path.join(TEMPLATE_DIR, cat, 'page.html'), 'utf8').catch(() => null),
+      ]);
+      categoryTemplates[cat] = {
+        index: handlebars.compile(indexSrc),
+        page: pageSrc ? handlebars.compile(pageSrc) : null,
+      };
+    })
+  );
+
+  return { startTemplate, endTemplate, homeTemplate, categoryTemplates };
+}
+
+function generateIndex(template, sketches, startTemplate, endTemplate, outputDir) {
+  const html = template({ sketches, startTemplate, endTemplate });
+  return fsp.writeFile(path.join(outputDir, 'index.html'), html);
+}
+
+function generateDetailPage(template, meta, previousSketchMeta, nextSketchMeta, startTemplate, endTemplate, outputDir) {
+  const html = template({ meta, previousSketchMeta, nextSketchMeta, startTemplate, endTemplate });
+  return fsp.writeFile(path.join(outputDir, `${meta.slug}.html`), html);
+}
+
+function generateHomepage(template, startTemplate, endTemplate) {
+  const html = template({ startTemplate, endTemplate });
+  return fsp.writeFile(path.join(BUILD_DIR, 'index.html'), html);
 }
 
 async function copyAssets() {
-  const assetsFolder = './assets';
-  try {
-    await fse.copy(assetsFolder, `${buildFolder}/`, { overwrite: true, preserveTimestamps: true });
-  } catch (error) {
-    console.error(error);
-  }
-}
-
-async function generatePage({ meta, previousSketchMeta, nextSketchMeta, sourceFolder, outputFolder }) {
-  const inputFolder = `/templates/${sourceFolder}/page.html`;
-  const pageTemplateSource = fs.readFileSync(path.join(__dirname, inputFolder), 'utf8');
-  const pageTemplate = handlebars.compile(pageTemplateSource);
-
-  try {
-    const html = pageTemplate({
-      meta,
-      previousSketchMeta,
-      nextSketchMeta,
-      startTemplate,
-      endTemplate,
-    });
-
-    fs.mkdirSync(outputFolder, { recursive: true });
-    fs.writeFileSync(`${outputFolder}/${meta.slug}.html`, html);
-  } catch (error) {
-    console.warn('Issue with HTML/Template for Sketch page');
-    console.warn(error);
-  }
-}
-
-async function generateHomepage({ outputFolder }) {
-  const inputFolder = '/templates/index.html';
-  const pageTemplateSource = fs.readFileSync(path.join(__dirname, inputFolder), 'utf8');
-  const pageTemplate = handlebars.compile(pageTemplateSource);
-
-  try {
-    const html = pageTemplate({
-      startTemplate,
-      endTemplate,
-    });
-
-    fs.mkdirSync(outputFolder, { recursive: true });
-    fs.writeFileSync(`${outputFolder}/index.html`, html);
-  } catch (error) {
-    console.warn('Issue with HTML/Template for Homepage');
-    console.warn(error);
-  }
-}
-
-function getSketchSourceDirectories(path) {
-  return fs
-    .readdirSync(path, { withFileTypes: true })
-    .filter((item) => item.isDirectory())
-    .map((dir) => dir.name);
+  await fsp.cp('./assets', BUILD_DIR, { recursive: true, preserveTimestamps: true });
 }
 
 (async () => {
   const timeStart = Date.now();
-  // todo: get folder name/path from /content
-  const sketchSources = getSketchSourceDirectories(sketchSource);
 
-  await Promise.map(
-    sketchSources,
-    async (sourceFolder) => {
-      // do the things
-      const files = await getFileNames(`${sketchSource}/${sourceFolder}`);
-      const sketches = [];
+  const [categories, templates] = await Promise.all([getCategories(), loadTemplates()]);
+  const { startTemplate, endTemplate, homeTemplate, categoryTemplates } = templates;
 
-      const outputFolder = `${buildFolder}`;
-      const outputSketchesFolder = `${outputFolder}/${sourceFolder}`;
+  await fsp.mkdir(BUILD_DIR, { recursive: true });
 
-      for (const file of files) {
-        const fileMeta = await getFileMeta({ filename: file, sourceFolder: `${sketchSource}/${sourceFolder}` });
-        sketches.push(fileMeta);
-      }
+  await pMap(
+    categories,
+    async (category) => {
+      const sourceDir = path.join(CONTENT_DIR, category);
+      const outputDir = path.join(BUILD_DIR, category);
+      const imagesDir = path.join(outputDir, 'images');
 
-      await Promise.map(
+      // Create output dirs once per category
+      await fsp.mkdir(path.join(imagesDir, 'thumbs'), { recursive: true });
+
+      // Extract metadata in parallel
+      const files = await getImageFiles(sourceDir);
+      const sketches = await pMap(files, (file) => extractMetadata(file, sourceDir), { concurrency: 10 });
+
+      // Sort by createdAt descending (newest first)
+      sketches.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+
+      // Process images in parallel
+      await pMap(
         sketches,
-        async (sketchMeta, index) => {
-          await generateSketchImages({
-            sourceFilename: sketchMeta.sourceFilename,
-            targetFilename: sketchMeta.targetFilename,
-            sourceFolder: `${sketchSource}/${sourceFolder}`,
-            outputFolder: `${outputSketchesFolder}/images`,
-          });
-          await generatePage({
-            meta: sketchMeta,
-            previousSketchMeta: index > 0 ? sketches[index - 1] : null,
-            nextSketchMeta: index < sketches.length - 1 ? sketches[index + 1] : null,
-            sourceFolder: sourceFolder,
-            outputFolder: outputSketchesFolder,
-          });
-          await generateSketchIndex({ sketches, sourceFolder, outputFolder: outputSketchesFolder });
-        },
+        (meta) => processImages(meta.sourceFilename, meta.targetFilename, sourceDir, imagesDir),
         { concurrency: 10 }
       );
+
+      // Generate detail pages in parallel (skip categories without page template)
+      const catTemplates = categoryTemplates[category];
+      if (catTemplates?.page) {
+        await pMap(
+          sketches,
+          (meta, index) =>
+            generateDetailPage(
+              catTemplates.page,
+              meta,
+              index > 0 ? sketches[index - 1] : null,
+              index < sketches.length - 1 ? sketches[index + 1] : null,
+              startTemplate,
+              endTemplate,
+              outputDir
+            ),
+          { concurrency: 10 }
+        );
+      }
+
+      // Generate index ONCE per category (was inside per-image loop before)
+      await generateIndex(catTemplates.index, sketches, startTemplate, endTemplate, outputDir);
     },
     { concurrency: 5 }
   );
 
-  await Promise.all([
-    // generateSketchIndex({ sketches, sourceFolder, outputFolder: outputSketchesFolder }),
-    generateHomepage({ outputFolder: buildFolder }),
-    copyAssets(),
-  ]);
+  await Promise.all([generateHomepage(homeTemplate, startTemplate, endTemplate), copyAssets()]);
+
   const timeEnd = Date.now();
   console.log('🥳 done.');
   console.log(`time: ${(timeEnd - timeStart) / 1000} seconds`);
