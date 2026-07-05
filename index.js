@@ -16,6 +16,32 @@ const THUMB_SIZE = 800;
 
 const slugifyOptions = { lower: true, strict: true };
 
+const SITE_TITLE = 'Al Bohling';
+const SITE_DESCRIPTION = 'Sketches and artwork by Al Bohling, landscape architect and artist.';
+
+// Per-category nav/SEO config. Categories not listed here still appear in the
+// nav automatically (Title-cased label, sorted after configured ones). Set
+// `hidden: true` to keep a category out of the nav until it's ready.
+const CATEGORY_META = {
+  sketches: { label: 'Sketches', order: 1, description: "Sketches Al Bohling has done over the course of his life." },
+  assignment: { label: 'Assignment', order: 2, description: 'A daily 30-minute sketch exchange between Al Bohling and his grandson.' },
+  wisdom: { label: 'Wisdom', order: 3, hidden: true },
+};
+
+const titleCase = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+// Build the nav menu from the discovered categories. `current` is the active
+// category name, or null on the homepage.
+function buildNav(categories, current) {
+  const items = categories
+    .filter((c) => !CATEGORY_META[c]?.hidden)
+    .map((c) => ({ name: c, label: CATEGORY_META[c]?.label || titleCase(c), order: CATEGORY_META[c]?.order ?? 99 }))
+    .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name))
+    .map((x) => ({ href: `/${x.name}`, label: x.label, current: x.name === current }));
+
+  return [{ href: '/', label: 'Home', current: current === null }, ...items];
+}
+
 // Concurrency-limited map (replaces Bluebird's Promise.map)
 async function pMap(items, fn, { concurrency = 10 } = {}) {
   const results = [];
@@ -124,8 +150,11 @@ async function loadTemplates() {
     fsp.readFile(path.join(TEMPLATE_DIR, 'index.html'), 'utf8'),
   ]);
 
-  const startTemplate = handlebars.compile(startSrc);
-  const endTemplate = handlebars.compile(endSrc);
+  // Shared layout is provided as partials so pages can pass real data (title,
+  // description, nav) into the header.
+  handlebars.registerPartial('header', startSrc);
+  handlebars.registerPartial('footer', endSrc);
+
   const homeTemplate = handlebars.compile(homeSrc);
 
   const categories = await getCategories();
@@ -134,32 +163,21 @@ async function loadTemplates() {
   await Promise.all(
     categories.map(async (cat) => {
       const [indexSrc, pageSrc] = await Promise.all([
-        fsp.readFile(path.join(TEMPLATE_DIR, cat, 'index.html'), 'utf8'),
+        fsp.readFile(path.join(TEMPLATE_DIR, cat, 'index.html'), 'utf8').catch(() => null),
         fsp.readFile(path.join(TEMPLATE_DIR, cat, 'page.html'), 'utf8').catch(() => null),
       ]);
       categoryTemplates[cat] = {
-        index: handlebars.compile(indexSrc),
+        index: indexSrc ? handlebars.compile(indexSrc) : null,
         page: pageSrc ? handlebars.compile(pageSrc) : null,
       };
     })
   );
 
-  return { startTemplate, endTemplate, homeTemplate, categoryTemplates };
+  return { homeTemplate, categoryTemplates };
 }
 
-function generateIndex(template, sketches, startTemplate, endTemplate, outputDir) {
-  const html = template({ sketches, startTemplate, endTemplate });
-  return fsp.writeFile(path.join(outputDir, 'index.html'), html);
-}
-
-function generateDetailPage(template, meta, previousSketchMeta, nextSketchMeta, startTemplate, endTemplate, outputDir) {
-  const html = template({ meta, previousSketchMeta, nextSketchMeta, startTemplate, endTemplate });
-  return fsp.writeFile(path.join(outputDir, `${meta.slug}.html`), html);
-}
-
-function generateHomepage(template, startTemplate, endTemplate) {
-  const html = template({ startTemplate, endTemplate });
-  return fsp.writeFile(path.join(BUILD_DIR, 'index.html'), html);
+function renderPage(template, context, outPath) {
+  return fsp.writeFile(outPath, template(context));
 }
 
 async function copyAssets() {
@@ -170,7 +188,7 @@ async function copyAssets() {
   const timeStart = Date.now();
 
   const [categories, templates] = await Promise.all([getCategories(), loadTemplates()]);
-  const { startTemplate, endTemplate, homeTemplate, categoryTemplates } = templates;
+  const { homeTemplate, categoryTemplates } = templates;
 
   await fsp.mkdir(BUILD_DIR, { recursive: true });
 
@@ -201,27 +219,38 @@ async function copyAssets() {
 
       // Generate detail pages in parallel (skip categories without page template)
       const catTemplates = categoryTemplates[category];
+      const nav = buildNav(categories, category);
       const htmlKeep = new Set(['index.html']);
       if (catTemplates?.page) {
         for (const meta of sketches) htmlKeep.add(`${meta.slug}.html`);
         await pMap(
           sketches,
           (meta, index) =>
-            generateDetailPage(
+            renderPage(
               catTemplates.page,
-              meta,
-              index > 0 ? sketches[index - 1] : null,
-              index < sketches.length - 1 ? sketches[index + 1] : null,
-              startTemplate,
-              endTemplate,
-              outputDir
+              {
+                meta,
+                previousSketchMeta: index > 0 ? sketches[index - 1] : null,
+                nextSketchMeta: index < sketches.length - 1 ? sketches[index + 1] : null,
+                nav,
+                title: meta.title,
+                description: meta.caption || meta.title,
+              },
+              path.join(outputDir, `${meta.slug}.html`)
             ),
           { concurrency: 10 }
         );
       }
 
       // Generate index ONCE per category (was inside per-image loop before)
-      await generateIndex(catTemplates.index, sketches, startTemplate, endTemplate, outputDir);
+      if (catTemplates?.index) {
+        const label = CATEGORY_META[category]?.label || titleCase(category);
+        await renderPage(
+          catTemplates.index,
+          { sketches, nav, title: label, description: CATEGORY_META[category]?.description || `${label} by ${SITE_TITLE}.` },
+          path.join(outputDir, 'index.html')
+        );
+      }
 
       // Prune outputs for content that was renamed or deleted.
       const imageKeep = new Set(sketches.map((s) => s.targetFilename));
@@ -240,7 +269,14 @@ async function copyAssets() {
     { concurrency: 5 }
   );
 
-  await Promise.all([generateHomepage(homeTemplate, startTemplate, endTemplate), copyAssets()]);
+  await Promise.all([
+    renderPage(
+      homeTemplate,
+      { nav: buildNav(categories, null), title: null, description: SITE_DESCRIPTION },
+      path.join(BUILD_DIR, 'index.html')
+    ),
+    copyAssets(),
+  ]);
 
   const timeEnd = Date.now();
   console.log('🥳 done.');
