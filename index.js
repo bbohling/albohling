@@ -40,6 +40,29 @@ async function getImageFiles(directory) {
   return files.filter((f) => path.extname(f).toLowerCase() === SOURCE_EXT);
 }
 
+// True if the output is missing or older than its source (needs (re)building).
+async function needsBuild(srcPath, outPath) {
+  try {
+    const [s, o] = await Promise.all([fsp.stat(srcPath), fsp.stat(outPath)]);
+    return s.mtimeMs > o.mtimeMs;
+  } catch {
+    return true; // output missing
+  }
+}
+
+// Delete files in `dir` with the given extension that aren't in `keep`.
+async function pruneStale(dir, keep, ext) {
+  let entries;
+  try {
+    entries = await fsp.readdir(dir);
+  } catch {
+    return 0; // dir doesn't exist yet
+  }
+  const stale = entries.filter((f) => f.endsWith(ext) && !keep.has(f));
+  await Promise.all(stale.map((f) => fsp.rm(path.join(dir, f))));
+  return stale.length;
+}
+
 async function extractMetadata(filename, sourceDir) {
   const imagePath = path.join(sourceDir, filename);
   const tags = await ExifReader.load(imagePath, { includeUnknown: true, expanded: true });
@@ -57,24 +80,41 @@ async function extractMetadata(filename, sourceDir) {
 }
 
 async function processImages(sourceFilename, targetFilename, sourceDir, outputDir) {
+  const srcPath = path.join(sourceDir, sourceFilename);
+  const mainPath = path.join(outputDir, targetFilename);
+  const thumbPath = path.join(outputDir, 'thumbs', targetFilename);
+
+  const [mainStale, thumbStale] = await Promise.all([needsBuild(srcPath, mainPath), needsBuild(srcPath, thumbPath)]);
+
+  if (!mainStale && !thumbStale) {
+    return false; // up to date — skip re-encoding
+  }
+
   console.log(`🖼 create images for: ${sourceFilename}`);
-  const pipeline = sharp(path.join(sourceDir, sourceFilename));
+  const pipeline = sharp(srcPath);
   const resizeOpts = { fit: sharp.fit.inside, background: { r: 255, g: 255, b: 255, alpha: 1 } };
 
-  await Promise.all([
-    pipeline
-      .clone()
-      .resize({ width: MAIN_SIZE, height: MAIN_SIZE, ...resizeOpts })
-      .webp({ quality: IMAGE_QUALITY })
-      .toFile(path.join(outputDir, targetFilename))
-      .then(() => console.log('...image done')),
-    pipeline
-      .clone()
-      .resize({ width: THUMB_SIZE, height: THUMB_SIZE, ...resizeOpts })
-      .webp({ quality: IMAGE_QUALITY })
-      .toFile(path.join(outputDir, 'thumbs', targetFilename))
-      .then(() => console.log('...thumbnail done')),
-  ]);
+  const jobs = [];
+  if (mainStale) {
+    jobs.push(
+      pipeline
+        .clone()
+        .resize({ width: MAIN_SIZE, height: MAIN_SIZE, ...resizeOpts })
+        .webp({ quality: IMAGE_QUALITY })
+        .toFile(mainPath)
+    );
+  }
+  if (thumbStale) {
+    jobs.push(
+      pipeline
+        .clone()
+        .resize({ width: THUMB_SIZE, height: THUMB_SIZE, ...resizeOpts })
+        .webp({ quality: IMAGE_QUALITY })
+        .toFile(thumbPath)
+    );
+  }
+  await Promise.all(jobs);
+  return true;
 }
 
 async function loadTemplates() {
@@ -151,16 +191,19 @@ async function copyAssets() {
       // Sort by createdAt descending (newest first)
       sketches.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
 
-      // Process images in parallel
-      await pMap(
+      // Process images in parallel (unchanged images are skipped)
+      const built = await pMap(
         sketches,
         (meta) => processImages(meta.sourceFilename, meta.targetFilename, sourceDir, imagesDir),
         { concurrency: 10 }
       );
+      const rebuilt = built.filter(Boolean).length;
 
       // Generate detail pages in parallel (skip categories without page template)
       const catTemplates = categoryTemplates[category];
+      const htmlKeep = new Set(['index.html']);
       if (catTemplates?.page) {
+        for (const meta of sketches) htmlKeep.add(`${meta.slug}.html`);
         await pMap(
           sketches,
           (meta, index) =>
@@ -179,6 +222,20 @@ async function copyAssets() {
 
       // Generate index ONCE per category (was inside per-image loop before)
       await generateIndex(catTemplates.index, sketches, startTemplate, endTemplate, outputDir);
+
+      // Prune outputs for content that was renamed or deleted.
+      const imageKeep = new Set(sketches.map((s) => s.targetFilename));
+      const [staleHtml, staleMain, staleThumb] = await Promise.all([
+        pruneStale(outputDir, htmlKeep, '.html'),
+        pruneStale(imagesDir, imageKeep, TARGET_EXT),
+        pruneStale(path.join(imagesDir, 'thumbs'), imageKeep, TARGET_EXT),
+      ]);
+      const pruned = staleHtml + staleMain + staleThumb;
+
+      console.log(
+        `📁 ${category}: ${sketches.length} items, ${rebuilt} image(s) built, ${sketches.length - rebuilt} cached` +
+          (pruned ? `, ${pruned} stale file(s) pruned` : '')
+      );
     },
     { concurrency: 5 }
   );
