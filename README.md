@@ -56,6 +56,37 @@ index.js            # Build script
 3. Optionally create `/templates/<category>/page.html` (detail page template)
 4. Run `npm run build`
 
+## Deployment
+
+The site is hosted on **Cloudflare Pages** (free tier). GitHub Actions builds it and uploads
+the output — Cloudflare only stores the assets, it does not build.
+
+```
+git push main
+   └─ GitHub Actions: npm ci → npm run build (dist/)
+        └─ wrangler pages deploy dist  ──►  Cloudflare Pages  ──►  albohling.com
+```
+
+On every push to `main` (or a manual "Run workflow"), `.github/workflows/deploy.yml` builds
+`/dist/` and deploys it with Wrangler. The build also emits `sitemap.xml`, and `assets/`
+supplies `robots.txt` and `_headers` (cache/security headers).
+
+### One-time setup
+
+1. Create a Cloudflare API token scoped **Account → Cloudflare Pages → Edit**, and note your
+   **Account ID**.
+2. Add both as GitHub repo secrets: `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+
+That's it — the workflow creates the `albohling` Pages project itself on the first run
+(the "Ensure Pages project exists" step), so no dashboard or CLI bootstrap is needed.
+
+### Manual deploy (fallback)
+
+```bash
+npx wrangler login
+npm run build:deploy   # builds, then wrangler pages deploy dist
+```
+
 ## Dependencies
 
 | Package | Purpose |

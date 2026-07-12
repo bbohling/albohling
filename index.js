@@ -18,6 +18,7 @@ const slugifyOptions = { lower: true, strict: true };
 
 const SITE_TITLE = 'Al Bohling';
 const SITE_DESCRIPTION = 'Sketches and artwork by Al Bohling, landscape architect and artist.';
+const SITE_URL = 'https://albohling.com';
 
 // Per-category nav/SEO config. Categories not listed here still appear in the
 // nav automatically (Title-cased label, sorted after configured ones). Set
@@ -180,6 +181,23 @@ function renderPage(template, context, outPath) {
   return fsp.writeFile(outPath, template(context));
 }
 
+// Normalize an IPTC/XMP date ("2026-01-15", "20260115", "2026:01:15") to W3C YYYY-MM-DD.
+function toW3CDate(s) {
+  const m = String(s || '').match(/(\d{4})[-:/]?(\d{2})[-:/]?(\d{2})/);
+  return m ? `${m[1]}-${m[2]}-${m[3]}` : null;
+}
+
+function generateSitemap(entries) {
+  const urls = entries
+    .map(({ loc, lastmod }) => {
+      const d = toW3CDate(lastmod);
+      return `  <url>\n    <loc>${SITE_URL}${loc}</loc>${d ? `\n    <lastmod>${d}</lastmod>` : ''}\n  </url>`;
+    })
+    .join('\n');
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`;
+  return fsp.writeFile(path.join(BUILD_DIR, 'sitemap.xml'), xml);
+}
+
 async function copyAssets() {
   await fsp.cp('./assets', BUILD_DIR, { recursive: true, preserveTimestamps: true });
 }
@@ -191,6 +209,8 @@ async function copyAssets() {
   const { homeTemplate, categoryTemplates } = templates;
 
   await fsp.mkdir(BUILD_DIR, { recursive: true });
+
+  const sitemapEntries = [{ loc: '/' }];
 
   await pMap(
     categories,
@@ -252,6 +272,14 @@ async function copyAssets() {
         );
       }
 
+      // Collect sitemap URLs for public (non-hidden) categories.
+      if (!CATEGORY_META[category]?.hidden) {
+        if (catTemplates?.index) sitemapEntries.push({ loc: `/${category}`, lastmod: sketches[0]?.createdAt });
+        if (catTemplates?.page) {
+          for (const meta of sketches) sitemapEntries.push({ loc: `/${category}/${meta.slug}.html`, lastmod: meta.createdAt });
+        }
+      }
+
       // Prune outputs for content that was renamed or deleted.
       const imageKeep = new Set(sketches.map((s) => s.targetFilename));
       const [staleHtml, staleMain, staleThumb] = await Promise.all([
@@ -275,6 +303,7 @@ async function copyAssets() {
       { nav: buildNav(categories, null), title: null, description: SITE_DESCRIPTION },
       path.join(BUILD_DIR, 'index.html')
     ),
+    generateSitemap(sitemapEntries),
     copyAssets(),
   ]);
 
