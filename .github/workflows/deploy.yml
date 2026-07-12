@@ -31,17 +31,13 @@ jobs:
       - name: Build site
         run: npm run build
 
-      # Create the Pages project on first run; no-op once it exists. Keeps the
-      # deploy fully self-provisioning (no dashboard/CLI bootstrap needed).
-      - name: Ensure Pages project exists
-        run: npx wrangler pages project create albohling --production-branch=main || true
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-
+      # The Pages project itself (plus custom domain and DNS) is owned by
+      # Terraform in the cf-infra repo — this workflow only deploys builds.
+      # --branch=main marks the deployment as production; custom domains
+      # serve production deployments only.
       - name: Deploy to Cloudflare Pages
-        uses: cloudflare/wrangler-action@v3
+        uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy dist --project-name=albohling
+          command: pages deploy dist --project-name=albohling --branch=main

@@ -73,12 +73,11 @@ supplies `robots.txt` and `_headers` (cache/security headers).
 
 ### One-time setup
 
-1. Create a Cloudflare API token scoped **Account → Cloudflare Pages → Edit**, and note your
-   **Account ID**.
-2. Add both as GitHub repo secrets: `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
-
-That's it — the workflow creates the `albohling` Pages project itself on the first run
-(the "Ensure Pages project exists" step), so no dashboard or CLI bootstrap is needed.
+Provisioning is owned by the **cf-infra** repo (`~/code/cf-infra`): its Terraform creates the
+`albohling` Pages project, custom domain, and DNS; its `scripts/provision-site.mjs` mints a
+narrowly-scoped CI API token and pushes both repo secrets (`CLOUDFLARE_API_TOKEN`,
+`CLOUDFLARE_ACCOUNT_ID`). Nothing to set up by hand in this repo — see cf-infra's README
+and `docs/runbooks.md` ("Add a static site").
 
 ### Manual deploy (fallback)
 
