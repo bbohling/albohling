@@ -1,3 +1,10 @@
+/* Cross-document view transitions: a gallery thumb morphs into the detail image (names are set per image). */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+}
+
 @font-face {
   font-family: Al;
   src: url('fonts/Al.ttf') format('truetype');
@@ -54,8 +61,9 @@ figure {
   /* height: 75vh; */
 }
 
-figure > img {
+figure img {
   max-width: 100%;
+  height: auto;
   /* width: 0.7vw;
   height: 0.7vh;
   object-fit: cover; */
@@ -175,6 +183,7 @@ ul {
 .image-gallery li img {
   object-fit: cover;
   width: 100%;
+  height: auto;
   aspect-ratio: 4/3;
   vertical-align: middle;
   border-radius: 5px;

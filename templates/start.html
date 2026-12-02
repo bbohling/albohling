@@ -6,13 +6,38 @@
     <meta http-equiv="X-UA-Compatible" content="ie=edge" />
     <title>{{#if title}}{{title}} · {{/if}}Al Bohling</title>
     {{#if description}}<meta name="description" content="{{description}}" />{{/if}}
+    {{#if noindex}}<meta name="robots" content="noindex" />{{/if}}
+    <link rel="canonical" href="{{canonical}}" />
+    <meta property="og:site_name" content="Al Bohling" />
+    <meta property="og:type" content="{{ogType}}" />
+    <meta property="og:title" content="{{ogTitle}}" />
+    <meta property="og:description" content="{{description}}" />
+    <meta property="og:url" content="{{canonical}}" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="{{ogTitle}}" />
+    <meta name="twitter:description" content="{{description}}" />
+    {{#if ogImage}}
+    <meta property="og:image" content="{{ogImage.url}}" />
+    <meta property="og:image:width" content="{{ogImage.width}}" />
+    <meta property="og:image:height" content="{{ogImage.height}}" />
+    <meta name="twitter:image" content="{{ogImage.url}}" />
+    {{/if}}
+    {{#each feeds}}
+    <link rel="alternate" type="application/rss+xml" title="{{title}}" href="{{href}}" />
+    {{/each}}
+    {{#each prefetch}}
+    <link rel="prefetch" href="{{this}}" />
+    {{/each}}
+    {{#if jsonLd}}
+    <script type="application/ld+json">{{{jsonLd}}}</script>
+    {{/if}}
     <link rel="stylesheet" href="/style.css" />
   </head>
   <body>
     <header>
       <nav>
         <div class="logo">
-          <div><img src="/images/al-bohling.jpg" alt="my image" height="28" width="28" /></div>
+          <div><img src="/images/al-bohling.jpg" alt="Portrait of Al Bohling" height="28" width="28" /></div>
           <div>Al Bohling</div>
         </div>
         <ul id="menu">

@@ -3,3 +3,4 @@ dist
 local.js
 .DS_Store
 dist_original/
+.cache

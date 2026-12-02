@@ -1,0 +1,30 @@
+<div class="image-nav">
+  <div>
+    {{#if previousSketchMeta}}
+    <a rel="prev" href="{{previousSketchMeta.url}}">previous</a>
+    {{/if}}
+  </div>
+  <div>
+    {{#if nextSketchMeta}}
+    <a rel="next" href="{{nextSketchMeta.url}}">next</a>
+    {{/if}}
+  </div>
+</div>
+<figure>
+  <picture>
+    <source type="image/avif" srcset="{{meta.main.avif}}" />
+    <img
+      src="{{meta.main.webp}}"
+      width="{{meta.main.width}}"
+      height="{{meta.main.height}}"
+      alt="{{meta.title}}"
+      loading="eager"
+      fetchpriority="high"
+      style="background-color: {{meta.color}}; view-transition-name: vt-{{meta.slug}}"
+    />
+  </picture>
+  {{#if meta.caption}}
+  <figcaption>{{meta.caption}}</figcaption>
+  {{/if}}
+</figure>
+<script src="/viewer.js" defer></script>

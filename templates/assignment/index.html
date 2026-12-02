@@ -9,16 +9,7 @@
     30 minutes. Some took just a couple of minutes. We had fun and stayed connected even with two time zones apart.
   </p>
   <!-- heading text -->
-  <ul class="image-gallery">
-    {{#each sketches as | sketch |}}
-    <li>
-      <a href="{{slug}}.html" title="click to see details"
-        ><img src="images/thumbs/{{targetFilename}}" alt="{{title}}" />
-        <div class="overlay"><span>{{title}}</span></div></a
-      >
-    </li>
-    {{/each}}
-  </ul>
+  {{> gallery}}
 </div>
 <!-- Footer -->
 {{> footer}}
