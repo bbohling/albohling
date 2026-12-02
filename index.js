@@ -22,11 +22,13 @@ const VARIANTS = [
 ];
 const ENCODERS = {
   webp: (p) => p.webp({ quality: QUALITY.webp }),
-  avif: (p) => p.avif({ quality: QUALITY.avif, effort: 4 }),
+  // sharp 0.35 defaults to `iq` tuning, which smooths fine pencil and ink lines; `ssim` keeps them.
+  avif: (p) => p.avif({ quality: QUALITY.avif, effort: 4, tune: 'ssim' }),
   jpg: (p) => p.jpeg({ quality: QUALITY.jpg, mozjpeg: true }),
 };
-// Bump when the build logic changes in a way that invalidates cached data. Settings changes invalidate it too.
-const CACHE_KEY = JSON.stringify(['v1', QUALITY, VARIANTS]);
+// Bump when the build logic or encoder options change in a way that invalidates cached data. Settings changes and
+// a different sharp version (new encoders produce different files) invalidate it too.
+const CACHE_KEY = JSON.stringify(['v2', sharp.versions.sharp, QUALITY, VARIANTS]);
 
 // Gallery thumbs are 4 per row (see .image-gallery in style.css), so each is (content width - 3 gaps) / 4. Content is
 // 100vw - 24px up to 992px, 100vw - 48px up to 1072px, then a fixed 1024px (=> 248.5px thumbs).
