@@ -11,14 +11,36 @@ npm run build
 
 Output is written to `/dist/`.
 
+### Dev loop
+
+```bash
+npm run dev      # http://localhost:4000, or the next free port  (PORT=1234 npm run dev to pin one)
+```
+
+Builds, then serves `dist/` locally. `node --watch` re-runs the whole thing when `templates/`, `assets/` or
+`content/` change (after editing `index.js` itself, restart `npm run dev` by hand; the server restarts, so refresh the browser; builds are incremental, so it's quick).
+URLs behave like Cloudflare Pages: `/sketches` redirects to `/sketches/`, `/sketches/foo.html` redirects to
+`/sketches/foo`, and `/sketches/foo` serves `foo.html`. Unknown URLs return 404 (production has no `404.html`).
+
 ## How It Works
 
 1. Scans `/content/` for subdirectory categories (`sketches`, `assignment`, `wisdom`)
 2. Reads each `.jpg` file and extracts IPTC/XMP metadata — title, caption, date created
-3. Converts images to WebP: 2000px main + 800px thumbnails via [Sharp](https://sharp.pixelplumbing.com/)
-4. Renders HTML pages from Handlebars templates (gallery index + per-image detail with prev/next nav)
-5. Copies `/assets/` (CSS, fonts, images) to `/dist/`
-6. Generates the homepage
+3. Generates, via [Sharp](https://sharp.pixelplumbing.com/), WebP + AVIF at 2000px (main), 800px and 400px (thumbs),
+   plus a 1200px JPEG for social cards. EXIF orientation is applied and nothing is upscaled. Unchanged images are
+   skipped using `.cache/build.json` (safe to delete; see below)
+4. Renders HTML pages from Handlebars templates (gallery index + per-image detail with prev/next nav, arrow keys and
+   swipe via `assets/viewer.js`), with Open Graph/Twitter tags, canonical links and JSON-LD
+5. Writes `sitemap.xml` and an RSS feed for categories with `feed: true` (currently `assignment`)
+6. Copies `/assets/` (CSS, fonts, images) to `/dist/` and generates the homepage
+
+URLs match what Cloudflare Pages serves: categories at `/<category>/` (trailing slash), pages at
+`/<category>/<slug>` (no `.html`). Two images with the same title get `-2`, `-3` suffixes (with a warning);
+untitled images use their filename for the slug and show as "Untitled (<filename>)".
+
+`.cache/build.json` (gitignored) remembers each source's metadata, output dimensions and placeholder colour, keyed by
+mtime and size, so a warm build never reopens the big JPGs. A missing or corrupt cache only costs a rescan of the
+outputs. Delete `dist/` as well to force a full re-encode.
 
 ## Project Structure
 
@@ -29,11 +51,14 @@ templates/
   start.html        # Shared page header partial
   end.html          # Shared page footer partial
   index.html        # Homepage template
+  gallery.html      # Thumbnail grid partial ({{> gallery}})
+  viewer.html       # Detail image + prev/next partial ({{> viewer}})
   <category>/
     index.html      # Gallery index template
     page.html       # Detail page template (optional — skips detail pages if absent)
 assets/
   style.css
+  viewer.js         # arrow-key / swipe navigation on detail pages
   fonts/
   images/
 dist/               # Build output (gitignored)
@@ -54,7 +79,9 @@ index.js            # Build script
 1. Create `/content/<category>/` and add images
 2. Create `/templates/<category>/index.html` (gallery template)
 3. Optionally create `/templates/<category>/page.html` (detail page template)
-4. Run `npm run build`
+4. Optionally add the category to `CATEGORY_META` in `index.js` (`label`, `order`, `description`, `hidden: true` to keep
+   it out of the nav/sitemap/feeds, `feed: true` for an RSS feed at `/<category>/feed.xml`)
+5. Run `npm run build`
 
 ## Deployment
 
@@ -90,7 +117,7 @@ npm run build:deploy   # builds, then wrangler pages deploy dist
 
 | Package | Purpose |
 |---|---|
-| `sharp` | Image resizing and WebP conversion |
+| `sharp` | Image resizing, WebP/AVIF/JPEG encoding |
 | `exifreader` | EXIF/IPTC/XMP metadata extraction |
 | `handlebars` | HTML templating |
 | `slugify` | Generate URL slugs from titles |

@@ -1,0 +1,22 @@
+<ul class="image-gallery">
+  {{#each sketches}}
+  <li>
+    <a href="{{url}}" title="click to see details"
+      ><picture>
+        <source type="image/avif" srcset="{{thumb.avifSet}}" sizes="{{@root.gallerySizes}}" />
+        <source type="image/webp" srcset="{{thumb.webpSet}}" sizes="{{@root.gallerySizes}}" />
+        <img
+          src="{{thumb.webp}}"
+          width="{{thumb.width}}"
+          height="{{thumb.height}}"
+          alt="{{title}}"
+          loading="lazy"
+          decoding="async"
+          style="background-color: {{color}}; view-transition-name: vt-{{slug}}"
+        />
+      </picture>
+      <div class="overlay"><span>{{title}}</span></div></a
+    >
+  </li>
+  {{/each}}
+</ul>
