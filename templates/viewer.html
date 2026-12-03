@@ -1,30 +1,32 @@
-<div class="image-nav">
-  <div>
+<article class="slide detail" style="--tint: {{meta.tint}}">
+  <figure>
+    <picture>
+      <source type="image/avif" srcset="{{meta.main.avifSet}}" sizes="{{@root.gallerySizes}}" />
+      <source type="image/webp" srcset="{{meta.main.webpSet}}" sizes="{{@root.gallerySizes}}" />
+      <img
+        src="{{meta.main.webp}}"
+        width="{{meta.main.width}}"
+        height="{{meta.main.height}}"
+        alt="{{meta.title}}"
+        fetchpriority="high"
+        style="background-color: {{meta.color}}; view-transition-name: vt-{{meta.slug}}"
+      />
+    </picture>
+    <figcaption>
+      <span class="slide-title"
+        ><h1>{{#if meta.numbered}}No. {{/if}}{{meta.title}}</h1>{{#unless meta.numbered}}<span class="count">{{meta.n}} / {{total}}</span>{{/unless}}</span
+      >
+      {{#if meta.caption}}<span class="slide-caption">{{meta.caption}}</span>{{/if}}
+    </figcaption>
+  </figure>
+  <nav class="pager" aria-label="More">
     {{#if previousSketchMeta}}
-    <a rel="prev" href="{{previousSketchMeta.url}}">previous</a>
-    {{/if}}
-  </div>
-  <div>
+    <a rel="prev" href="{{previousSketchMeta.url}}"><span>← Previous</span>{{#if previousSketchMeta.numbered}}No. {{/if}}{{previousSketchMeta.title}}</a>
+    {{else}}<span></span>{{/if}}
+    <a class="pager-all" href="{{meta.feedUrl}}">All</a>
     {{#if nextSketchMeta}}
-    <a rel="next" href="{{nextSketchMeta.url}}">next</a>
-    {{/if}}
-  </div>
-</div>
-<figure>
-  <picture>
-    <source type="image/avif" srcset="{{meta.main.avif}}" />
-    <img
-      src="{{meta.main.webp}}"
-      width="{{meta.main.width}}"
-      height="{{meta.main.height}}"
-      alt="{{meta.title}}"
-      loading="eager"
-      fetchpriority="high"
-      style="background-color: {{meta.color}}; view-transition-name: vt-{{meta.slug}}"
-    />
-  </picture>
-  {{#if meta.caption}}
-  <figcaption>{{meta.caption}}</figcaption>
-  {{/if}}
-</figure>
+    <a rel="next" href="{{nextSketchMeta.url}}"><span>Next →</span>{{#if nextSketchMeta.numbered}}No. {{/if}}{{nextSketchMeta.title}}</a>
+    {{else}}<span></span>{{/if}}
+  </nav>
+</article>
 <script src="/viewer.js" defer></script>

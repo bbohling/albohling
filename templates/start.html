@@ -34,17 +34,15 @@
     <link rel="stylesheet" href="/style.css" />
   </head>
   <body>
-    <header>
-      <nav>
-        <div class="logo">
-          <div><img src="/images/al-bohling.jpg" alt="Portrait of Al Bohling" height="28" width="28" /></div>
-          <div>Al Bohling</div>
-        </div>
-        <ul id="menu">
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="site-header">
+      <a class="brand" href="/">Al Bohling</a>
+      <nav aria-label="Main">
+        <ul>
           {{#each nav}}
-          <li><a href="{{href}}" title="{{label}}"{{#if current}} aria-current="page"{{/if}}>{{label}}</a></li>
+          <li><a href="{{href}}"{{#if current}} aria-current="page"{{/if}}>{{label}}</a></li>
           {{/each}}
         </ul>
       </nav>
     </header>
-    <main>
+    <main id="main">
