@@ -1,22 +1,41 @@
-<ul class="image-gallery">
+<div class="feed">
+  <section class="intro">
+    {{> @partial-block}}
+    <p class="intro-meta">{{sketches.length}} pieces, newest first · <a href="#index">Index</a></p>
+  </section>
   {{#each sketches}}
-  <li>
-    <a href="{{url}}" title="click to see details"
-      ><picture>
-        <source type="image/avif" srcset="{{thumb.avifSet}}" sizes="{{@root.gallerySizes}}" />
-        <source type="image/webp" srcset="{{thumb.webpSet}}" sizes="{{@root.gallerySizes}}" />
-        <img
-          src="{{thumb.webp}}"
-          width="{{thumb.width}}"
-          height="{{thumb.height}}"
-          alt="{{title}}"
-          loading="lazy"
-          decoding="async"
-          style="background-color: {{color}}; view-transition-name: vt-{{slug}}"
-        />
-      </picture>
-      <div class="overlay"><span>{{title}}</span></div></a
-    >
-  </li>
+  <section class="slide" id="{{slug}}" style="--tint: {{tint}}" aria-label="{{title}}">
+    <figure>
+      <a href="{{url}}"
+        ><picture>
+          <source type="image/avif" srcset="{{thumb.avifSet}}" sizes="{{@root.gallerySizes}}" />
+          <source type="image/webp" srcset="{{thumb.webpSet}}" sizes="{{@root.gallerySizes}}" />
+          <img
+            src="{{thumb.webp}}"
+            width="{{thumb.width}}"
+            height="{{thumb.height}}"
+            alt="{{title}}"
+            {{#if @first}}fetchpriority="high"{{else}}loading="lazy"{{/if}}
+            decoding="async"
+            style="background-color: {{color}}; view-transition-name: vt-{{slug}}"
+          /></picture
+      ></a>
+      <figcaption>
+        <span class="slide-title"><a href="{{url}}">{{#if numbered}}No. {{/if}}{{title}}</a>{{#unless numbered}}<span class="count">{{n}} / {{@root.total}}</span>{{/unless}}</span>
+        {{#if caption}}<span class="slide-caption">{{caption}}</span>{{/if}}
+      </figcaption>
+    </figure>
+  </section>
   {{/each}}
-</ul>
+  <section class="index" id="index" aria-labelledby="index-heading">
+    <h2 id="index-heading">Index</h2>
+    <ol>
+      {{#each sketches}}
+      <li>
+        <a href="#{{slug}}">{{#unless numbered}}<span class="count">{{n}}</span>{{/unless}}<span class="index-title">{{#if numbered}}No. {{/if}}{{title}}</span></a>
+      </li>
+      {{/each}}
+    </ol>
+  </section>
+  <a class="index-link" href="#index">Index</a>
+</div>

@@ -30,10 +30,9 @@ const ENCODERS = {
 // a different sharp version (new encoders produce different files) invalidate it too.
 const CACHE_KEY = JSON.stringify(['v2', sharp.versions.sharp, QUALITY, VARIANTS]);
 
-// Gallery thumbs are 4 per row (see .image-gallery in style.css), so each is (content width - 3 gaps) / 4. Content is
-// 100vw - 24px up to 992px, 100vw - 48px up to 1072px, then a fixed 1024px (=> 248.5px thumbs).
-const GALLERY_SIZES =
-  '(max-width: 992px) calc((100vw - 54px) / 4), (max-width: 1072px) calc((100vw - 78px) / 4), 249px';
+// Feed images are one per screen (see .slide in style.css): full width less the 16px gutters on phones, and at most
+// 1000px wide elsewhere (they are also height-capped, so this is an upper bound).
+const GALLERY_SIZES = '(max-width: 1032px) calc(100vw - 32px), 1000px';
 
 const slugifyOptions = { lower: true, strict: true };
 // Slugs that would collide with generated files/dirs in a category folder.
@@ -75,7 +74,7 @@ function buildNav(categories, current) {
     .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name))
     .map((x) => ({ href: `/${x.name}/`, label: x.label, current: x.name === current }));
 
-  return [{ href: '/', label: 'Home', current: current === null }, ...items];
+  return [...items, { href: '/', label: 'About', current: current === null }];
 }
 
 // Concurrency-limited map (replaces Bluebird's Promise.map)
@@ -167,6 +166,21 @@ function summarize(text, max = 200) {
   // Back off one unit rather than cut a surrogate pair in half (a lone surrogate renders as U+FFFD).
   const cut = /[\uD800-\uDBFF]/.test(s[max - 2]) ? max - 2 : max - 1;
   return `${s.slice(0, cut).trimEnd()}…`;
+}
+
+// Page background behind one sketch: its dominant colour washed into the paper colour. The weight backs off until the
+// tint is light enough for the body (#111) and secondary (#4a4a45, see style.css) text to stay above WCAG AA.
+const PAPER = [0xfa, 0xfa, 0xf8];
+function tintFor(hex, weight = 0.3, minLuminance = 0.55) {
+  if (!/^#[0-9a-f]{6}$/i.test(hex || '')) return '#fafaf8';
+  const rgb = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const lin = (c) => ((c /= 255) <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  for (let w = weight; w > 0; w -= 0.02) {
+    const mix = PAPER.map((p, i) => Math.round(p * (1 - w) + rgb[i] * w));
+    const L = 0.2126 * lin(mix[0]) + 0.7152 * lin(mix[1]) + 0.0722 * lin(mix[2]);
+    if (L >= minLuminance) return `#${mix.map((c) => c.toString(16).padStart(2, '0')).join('')}`;
+  }
+  return '#fafaf8';
 }
 
 const encodePath = (p) => p.split('/').map(encodeURIComponent).join('/');
@@ -343,9 +357,9 @@ async function processImage(file, sourceDir, imagesDir, cache) {
 function decorate(meta, category) {
   const img = (v, fmt) => `/${category}/images/${v.dir ? `${v.dir}/` : ''}${encodePath(meta.base)}.${fmt}`;
   const variant = (key) => VARIANTS.find((v) => v.key === key);
-  const srcset = (fmt) => {
+  const srcset = (fmt, keys = ['thumbSmall', 'thumb']) => {
     const seen = new Set();
-    return ['thumbSmall', 'thumb']
+    return keys
       .map((k) => ({ url: img(variant(k), fmt), w: meta.dims[k].width }))
       .filter((x) => !seen.has(x.w) && seen.add(x.w))
       .map((x) => `${x.url} ${x.w}w`)
@@ -353,9 +367,14 @@ function decorate(meta, category) {
   };
 
   meta.url = `/${category}/${meta.slug}`;
+  meta.feedUrl = `/${category}/#${meta.slug}`;
+  meta.tint = tintFor(meta.color);
   meta.main = {
     webp: img(variant('main'), 'webp'),
     avif: img(variant('main'), 'avif'),
+    // The detail page lets phones pick the 800px thumb; the 2000px main is for large and high-density screens.
+    webpSet: srcset('webp', ['thumb', 'main']),
+    avifSet: srcset('avif', ['thumb', 'main']),
     width: meta.dims.main.width,
     height: meta.dims.main.height,
   };
@@ -521,8 +540,17 @@ async function buildCategory(category, { cache, categoryTemplates, nav, site, se
     (a, b) => (b.createdAt || '').localeCompare(a.createdAt || '') || (a.sourceFilename < b.sourceFilename ? -1 : 1)
   );
 
+  // Position in the feed ("02 / 62"), in display order.
+  const width = Math.max(2, String(sketches.length).length);
+  sketches.forEach((s, i) => {
+    s.n = String(i + 1).padStart(width, '0');
+    // Titles that are just a number (the Assignment days) read as "No. 05"; a position counter next to them would
+    // be a second, conflicting number, so templates drop it.
+    s.numbered = /^\d+$/.test(s.title);
+  });
+
   const nonEmptyOg = sketches[0]?.og;
-  const common = { ...site, category, nav, noindex: hidden };
+  const common = { ...site, category, nav, noindex: hidden, total: String(sketches.length).padStart(width, '0') };
 
   // Detail pages (skipped for categories without a page template)
   const keepFiles = new Set(['index.html']);
@@ -805,4 +833,4 @@ if (require.main === module) {
     });
 }
 
-module.exports = { assignSlugs, toW3CDate, xmlEscape, safeJson, summarize };
+module.exports = { assignSlugs, toW3CDate, xmlEscape, safeJson, summarize, tintFor };

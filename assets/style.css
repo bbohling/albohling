@@ -1,212 +1,433 @@
-/* Cross-document view transitions: a gallery thumb morphs into the detail image (names are set per image). */
+/* albohling.com: one sketch at a time. Phone first; everything else is the same layout with more room. */
+
+/* Cross-document view transitions: a feed image morphs into the detail image (names are set per image). */
 @media (prefers-reduced-motion: no-preference) {
   @view-transition {
     navigation: auto;
   }
 }
 
-@font-face {
-  font-family: Al;
-  src: url('fonts/Al.ttf') format('truetype');
-  font-style: normal;
-  font-weight: normal;
-}
-
 :root {
-  --gap: 24px;
-  --content-gap: 20px;
-  --nav-width: 1024px;
-  --main-width: 720px;
-  --header-height: 60px;
-  --footer-height: 60px;
-  --radius: 8px;
-  --gallery-image-height: 300px;
+  --paper: #fafaf8;
+  --ink: #111;
+  /* Secondary text. index.js tintFor() keeps every slide background light enough for this to pass WCAG AA. */
+  --muted: #4a4a45;
+  --rule: #dcdcd5;
+  --gutter: 16px;
+  --header: 52px;
+  --sans: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', 'Segoe UI', Roboto, Arial, sans-serif;
+  --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  color-scheme: light;
 }
 
-@media screen and (max-width: 992px) {
+@media (min-width: 768px) {
   :root {
-    --gap: 12px;
-    --content-gap: 10px;
-    --nav-width: 992px;
-    --main-width: 720px;
-    --header-height: 40px;
-    --footer-height: 40px;
-    --gallery-image-height: 150px;
+    --gutter: 32px;
+    --header: 64px;
   }
 }
 
-* {
-  margin: 0;
-  padding: 0;
+*,
+*::before,
+*::after {
   box-sizing: border-box;
 }
 
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
 body {
-  /* font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; */
-  font-family: -apple-system, BlinkMacSystemFont, segoe ui, Roboto, Oxygen, Ubuntu, Cantarell, open sans, helvetica neue,
-    sans-serif;
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 16px/1.5 var(--sans);
 }
 
-p {
-  margin: 1em 0;
+h1,
+h2,
+p,
+figure,
+ol,
+ul {
+  margin: 0;
+  padding: 0;
 }
 
-a {
-  text-decoration: none;
-}
-
-figure {
-  /* border: 2px solid black; */
-  /* width: 70vw; */
-  /* height: 75vh; */
-}
-
-figure img {
-  max-width: 100%;
-  height: auto;
-  /* width: 0.7vw;
-  height: 0.7vh;
-  object-fit: cover; */
-}
-
-figcaption {
-  /* background-color: #eeeeee; */
-}
-
-nav {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  max-width: calc(var(--nav-width) + var(--gap) * 2);
-  margin-inline-start: auto;
-  margin-inline-end: auto;
-}
-
-.logo,
-#menu {
-  display: flex;
-  gap: 10px;
-  margin: auto var(--gap);
-  /* font-family: Al;
-  font-size: 3rem; */
-}
-
-.logo {
-  font-size: 24px;
-  font-weight: 700;
-}
-
-#menu {
-  list-style: none;
-  word-break: keep-all;
-  overflow-x: auto;
-  white-space: nowrap;
-  /* margin-block-start: 1em;
-  margin-block-end: 1em;
-  padding-inline-start: 40px; */
-}
-
-#menu li + li {
-  margin-inline-start: var(--gap);
-}
-
-main {
-  position: relative;
-  /* min-height: calc(100vh - var(--header-height) - var(--footer-height)); */
-  max-width: calc(var(--nav-width) + var(--gap) * 2);
-  margin: 1em auto;
-  padding: var(--gap);
-}
-
-.profile {
-  align-items: center;
-  min-height: calc(100vh - var(--header-height) - var(--footer-height) - (var(--gap) * 2));
-  text-align: center;
-}
-.profile .profile-inner h1 {
-  padding: 12px 0;
-}
-
-.profile img {
-  display: inline-table;
-  border-radius: 50%;
-  pointer-events: none;
-}
-
-.profile-description {
-  margin: 8px;
-  color: var(--secondary);
-  font-size: 20px;
-  line-height: 1.6;
-  display: --webkit-box;
-  --webkit-box-orient: vertical;
-}
-
-.heading-text {
-  margin-bottom: 2rem;
-  font-size: 2rem;
-}
-
-.heading-text span {
-  font-weight: 100;
-}
-
+ol,
 ul {
   list-style: none;
 }
 
-.image-nav {
-  display: flex;
-  justify-content: space-between;
-  margin-bottom: 0.5em;
-}
-/* Responsive image gallery rules begin*/
-
-.image-gallery {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
+a {
+  color: inherit;
+  text-decoration: none;
 }
 
-.image-gallery > li {
-  flex: 1 1 20%; /* or flex: auto; */
-  /* height: var(gallery-image-height); */
-  cursor: pointer;
-  position: relative;
+a:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
 }
 
-.image-gallery::after {
-  content: '';
-  flex-grow: 999;
-}
-
-.image-gallery li img {
-  object-fit: cover;
-  width: 100%;
+img {
+  display: block;
+  max-width: 100%;
   height: auto;
-  aspect-ratio: 4/3;
-  vertical-align: middle;
-  border-radius: 5px;
 }
 
-.overlay {
+.skip {
   position: absolute;
-  width: 100%;
-  height: 100%;
-  background: rgba(57, 57, 57, 0.502);
-  top: 0;
-  left: 0;
-  transform: scale(0);
-  transition: all 0.2s 0.1s ease-in-out;
-  color: #fff;
-  border-radius: 5px;
-  /* center overlay content */
+  top: -100px;
+  left: var(--gutter);
+  z-index: 10;
+  padding: 10px 14px;
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.skip:focus {
+  top: 8px;
+}
+
+/* Header: floats over the slides, no bar. */
+
+.site-header {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 5;
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: space-between;
+  gap: 16px;
+  height: var(--header);
+  padding: 0 var(--gutter);
+  font-size: 15px;
 }
 
-/* hover */
-.image-gallery li:hover .overlay {
-  transform: scale(1);
+.brand {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.site-header ul {
+  display: flex;
+  gap: 16px;
+}
+
+.site-header nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--muted);
+}
+
+.site-header nav a[aria-current] {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 6px;
+}
+
+/* Feed: one sketch per screen, snapping. */
+
+html:has(.feed) {
+  scroll-snap-type: y mandatory;
+}
+
+.intro {
+  max-width: 44rem;
+  padding: calc(var(--header) + 36px) var(--gutter) 28px;
+  scroll-snap-align: start;
+}
+
+.intro h1,
+.index h2,
+.about h1 {
+  font-size: clamp(44px, 12vw, 80px);
+  font-weight: 500;
+  letter-spacing: -0.045em;
+  line-height: 1;
+}
+
+.intro p {
+  margin-top: 14px;
+  color: var(--muted);
+  font-size: 17px;
+}
+
+.intro .intro-meta {
+  font-size: 14px;
+}
+
+.intro-meta a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.slide {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  min-height: 100svh;
+  padding: calc(var(--header) + 8px) var(--gutter) 84px;
+  background: var(--tint, var(--paper));
+  scroll-snap-align: start;
+  view-timeline: --slide block;
+}
+
+/* The first sketch sits right under the intro, so it is visible (and the LCP) on landing. */
+.intro + .slide {
+  justify-content: flex-start;
+  padding-top: calc(var(--header) + 4px);
+}
+
+.slide figure {
+  width: fit-content;
+  max-width: min(100%, 1000px);
+}
+
+.slide picture img {
+  width: auto;
+  max-height: calc(100vh - var(--header) - 200px);
+  max-height: calc(100svh - var(--header) - 200px);
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.08),
+    0 18px 40px rgb(0 0 0 / 0.1);
+}
+
+.slide figcaption {
+  /* As wide as the image, however long the caption. */
+  width: 0;
+  min-width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 16px;
+}
+
+.slide-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 18px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+}
+
+.slide-title h1 {
+  font: inherit;
+}
+
+.slide-title a {
+  padding-block: 8px;
+  margin-block: -8px;
+}
+
+.count {
+  font: 12px/1.3 var(--mono);
+  letter-spacing: 0;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.slide-caption {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+/* Text index of everything in the category, at the end of the feed. */
+
+.index {
+  padding: calc(var(--header) + 24px) var(--gutter) 120px;
+  background: var(--paper);
+  scroll-snap-align: start;
+}
+
+.index h2 {
+  margin-bottom: 24px;
+}
+
+.index ol {
+  border-top: 1px solid var(--ink);
+}
+
+.index a {
+  display: grid;
+  grid-template-columns: 3.2em minmax(0, 1fr);
+  align-items: center;
+  min-height: 48px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.index-title {
+  grid-column: 2;
+}
+
+.index a:hover .index-title {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@media (min-width: 900px) {
+  .index ol {
+    columns: 2 22rem;
+    column-gap: var(--gutter);
+  }
+
+  .index li {
+    break-inside: avoid;
+  }
+}
+
+.index-link {
+  position: fixed;
+  right: var(--gutter);
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 15px;
+  font-weight: 500;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.18);
+}
+
+/* Scroll-driven motion: the sketch on screen settles in, the one leaving shrinks back. No JS; browsers without
+   scroll timelines (and anyone who asks for reduced motion) get still images. */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .feed .slide picture {
+      animation: settle linear both;
+      animation-timeline: --slide;
+      animation-range: entry 0% exit 100%;
+    }
+
+    /* The first sketch is already partly on screen at load: keep it still and fully visible. */
+    .intro + .slide picture {
+      animation: none;
+    }
+
+    @keyframes settle {
+      entry 0% {
+        opacity: 0.25;
+        scale: 0.86;
+      }
+      entry 100% {
+        opacity: 1;
+        scale: 1;
+      }
+      exit 0% {
+        opacity: 1;
+        scale: 1;
+      }
+      exit 100% {
+        opacity: 0.25;
+        scale: 0.86;
+      }
+    }
+  }
+}
+
+/* Detail page: the same slide, plus previous / all / next. */
+
+.detail .slide-title {
+  font-size: 24px;
+  letter-spacing: -0.03em;
+}
+
+.detail picture img {
+  max-height: calc(100vh - var(--header) - 260px);
+  max-height: calc(100svh - var(--header) - 260px);
+}
+
+.pager {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 12px;
+  width: min(100%, 1000px);
+  margin-top: 28px;
+  border-top: 1px solid var(--ink);
+}
+
+.pager a {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 60px;
+  padding-top: 8px;
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+}
+
+.pager a span {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+.pager a[rel='next'] {
+  align-items: flex-end;
+  text-align: right;
+}
+
+.pager .pager-all {
+  align-items: center;
+  padding-inline: 12px;
+}
+
+/* About (homepage). */
+
+.about {
+  max-width: 38rem;
+  margin: 0 auto;
+  padding: calc(var(--header) + 36px) var(--gutter) 64px;
+}
+
+.about img {
+  border-radius: 50%;
+}
+
+.about h1 {
+  margin-top: 24px;
+}
+
+.about p {
+  margin-top: 16px;
+  color: #2b2b28;
+  font-size: 18px;
+  line-height: 1.6;
+}
+
+.about-links {
+  margin-top: 36px;
+  border-top: 1px solid var(--ink);
+}
+
+.about-links a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 60px;
+  border-bottom: 1px solid var(--rule);
+  font-size: 24px;
+  font-weight: 500;
+  letter-spacing: -0.03em;
 }
