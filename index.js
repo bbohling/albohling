@@ -731,6 +731,7 @@ function serve(port) {
     '.png': 'image/png',
     '.svg': 'image/svg+xml',
     '.ttf': 'font/ttf',
+    '.ico': 'image/x-icon',
   };
   const isFile = (f) =>
     fsp.stat(f).then(
