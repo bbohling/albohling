@@ -28,6 +28,19 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # Generated images + build cache from the previous run. The build recognises unchanged sources by content hash,
+      # so only new or edited photos are encoded. The key changes whenever a photo, the build script or the sharp
+      # version changes; restore-keys falls back to the newest cache, and the new state is saved under the new key.
+      - name: Restore generated images
+        uses: actions/cache@v4
+        with:
+          path: |
+            .cache
+            dist/*/images
+          key: images-${{ runner.os }}-${{ hashFiles('content/**', 'index.js', 'package-lock.json') }}
+          restore-keys: |
+            images-${{ runner.os }}-
+
       - name: Build site
         run: npm run build
 

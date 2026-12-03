@@ -104,14 +104,24 @@ async function getImageFiles(directory) {
   return files.filter((f) => path.extname(f).toLowerCase() === SOURCE_EXT).sort();
 }
 
-// True if the output is missing or older than its source (needs (re)building).
-async function needsBuild(srcPath, outPath) {
+// True if the output is missing, or (when `trustOutputs` is false) older than its source.
+async function needsBuild(srcPath, outPath, trustOutputs = false) {
   try {
-    const [s, o] = await Promise.all([fsp.stat(srcPath), fsp.stat(outPath)]);
+    const o = await fsp.stat(outPath);
+    if (trustOutputs) return false;
+    const s = await fsp.stat(srcPath);
     return s.mtimeMs > o.mtimeMs;
   } catch {
     return true; // output missing
   }
+}
+
+// SHA-256 of a file's contents, used to recognise an unchanged source whose mtime moved (e.g. a fresh git checkout).
+async function fileHash(filePath) {
+  return require('crypto')
+    .createHash('sha256')
+    .update(await fsp.readFile(filePath))
+    .digest('hex');
 }
 
 // Delete files (not directories) in `dir` that aren't in `keep`. With `keepDirs`, also delete subdirectories that
@@ -239,10 +249,14 @@ function assignSlugs(items) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Build cache: .cache/build.json (gitignored). Per source file, keyed by path and validated by mtime + size, it holds
+// Build cache: .cache/build.json (gitignored). Per source file, keyed by path and validated by size + content hash
+// (mtime + size is a shortcut that skips hashing when the file is untouched since the last local build). It holds
 // the IPTC metadata, the output dimensions of each variant, and the placeholder colour, so a warm build never re-reads
 // the large JPGs. A missing/corrupt cache just means we recompute (dimensions come from the output files' headers); a
 // cache written with different encode settings (CACHE_KEY) re-encodes everything.
+// CI restores .cache/ and dist/*/images/ between runs (see .github/workflows/deploy.yml). A fresh checkout gives every
+// source a new mtime, so there the content hash is what proves a source unchanged; its outputs are then trusted as
+// long as they exist, whatever their mtimes.
 // ---------------------------------------------------------------------------------------------------------------------
 
 async function loadCache() {
@@ -286,19 +300,27 @@ async function processImage(file, sourceDir, imagesDir, cache) {
   const st = await fsp.stat(srcPath);
 
   const cached = cache.files[key];
-  const sameSource = !!cached && cached.mtimeMs === st.mtimeMs && cached.size === st.size;
+  // Untouched since the last local build: same mtime and size, and the hash was recorded then.
+  const untouched = !!cached && cached.mtimeMs === st.mtimeMs && cached.size === st.size && !!cached.hash;
+  const hash = untouched ? cached.hash : await fileHash(srcPath);
+  // Entries written before hashes were recorded fall back to mtime + size (and gain a hash below).
+  const sameSource =
+    !!cached && cached.size === st.size && (cached.hash ? cached.hash === hash : cached.mtimeMs === st.mtimeMs);
   const fresh = sameSource && validEntry(cached);
   // Source changed since the cache entry was written (or settings changed): re-encode everything, even if the
   // outputs look newer than the source.
   const changed = cache.forceAll || (!!cached && !sameSource);
-  const entry = fresh ? cached : { mtimeMs: st.mtimeMs, size: st.size, ...(await readMeta(srcPath)) };
+  const entry = fresh
+    ? { ...cached, mtimeMs: st.mtimeMs, hash }
+    : { mtimeMs: st.mtimeMs, size: st.size, hash, ...(await readMeta(srcPath)) };
   const dims = fresh ? { ...cached.dims } : {};
 
   const outPath = (v, fmt) => path.join(imagesDir, v.dir, `${base}.${fmt}`);
   const jobs = [];
   for (const v of VARIANTS) {
     for (const fmt of v.formats) {
-      if (changed || (await needsBuild(srcPath, outPath(v, fmt)))) jobs.push({ v, fmt });
+      // A source proven unchanged by its hash keeps any output that exists; without a cache entry, fall back to mtimes.
+      if (changed || (await needsBuild(srcPath, outPath(v, fmt), sameSource))) jobs.push({ v, fmt });
     }
   }
 
