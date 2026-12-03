@@ -688,7 +688,12 @@ async function build() {
   const portraitSize = await sharp(portrait)
     .metadata()
     .catch(() => null);
+  // CSS/JS URLs carry a content fingerprint. HTML is served with max-age=0, but the zone caches other files in the
+  // browser for hours, so an unversioned /style.css could pair a new page with a stale stylesheet after a deploy.
+  const versioned = async (file) => `/${file}?v=${(await fileHash(path.join('assets', file))).slice(0, 10)}`;
   const site = {
+    assetCss: await versioned('style.css'),
+    assetJs: await versioned('viewer.js'),
     gallerySizes: GALLERY_SIZES,
     defaultOgImage: portraitSize && {
       url: `${SITE_URL}/images/al-bohling.jpg`,
